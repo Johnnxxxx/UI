@@ -1,0 +1,1349 @@
+--[[
+    ██╗ ██████╗ ██╗  ██╗███╗   ██╗    ██╗   ██╗██╗
+    ██║██╔═══██╗██║  ██║████╗  ██║    ██║   ██║██║
+    ██║██║   ██║███████║██╔██╗ ██║    ██║   ██║██║
+██   ██║██║   ██║██╔══██║██║╚██╗██║    ██║   ██║██║
+╚█████╔╝╚██████╔╝██║  ██║██║ ╚████║    ╚██████╔╝██║
+ ╚════╝  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═══╝     ╚═════╝ ╚═╝
+    Advanced UI Library - v2.0 | by John
+    Redesigned with glassmorphism + neon cyberpunk aesthetic
+--]]
+
+-- Destroy existing UI instances
+local location
+if game:GetService("RunService"):IsStudio() then
+    location = game.Players.LocalPlayer.PlayerGui
+else
+    location = game.CoreGui
+end
+
+for _, v in pairs(location:GetChildren()) do
+    if v.Name == "JohnUI_v2" then v:Destroy() end
+end
+
+-- Services
+local TweenService     = game:GetService("TweenService")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Players          = game:GetService("Players")
+local LocalPlayer      = Players.LocalPlayer
+
+-- Root ScreenGui
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "JohnUI_v2"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.ScreenInsets = Enum.ScreenInsets.None
+ScreenGui.Parent = location
+
+-- ───────────────────────────────────────────────
+-- Utility helpers
+-- ───────────────────────────────────────────────
+local function tween(obj, props, t, style, dir)
+    style = style or Enum.EasingStyle.Quart
+    dir   = dir   or Enum.EasingDirection.Out
+    TweenService:Create(obj, TweenInfo.new(t or 0.25, style, dir), props):Play()
+end
+
+local function corner(parent, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius or 8)
+    c.Parent = parent
+    return c
+end
+
+local function stroke(parent, color, thickness, transparency)
+    local s = Instance.new("UIStroke")
+    s.Color = color or Color3.fromRGB(80, 80, 120)
+    s.Thickness = thickness or 1
+    s.Transparency = transparency or 0.4
+    s.Parent = parent
+    return s
+end
+
+local function gradient(parent, c1, c2, rotation)
+    local g = Instance.new("UIGradient")
+    g.Color    = ColorSequence.new(c1, c2)
+    g.Rotation = rotation or 90
+    g.Parent   = parent
+    return g
+end
+
+local function ripple(button)
+    button.ClipsDescendants = true
+    button.MouseButton1Click:Connect(function()
+        local mp  = UserInputService:GetMouseLocation()
+        local rx  = mp.X - button.AbsolutePosition.X
+        local ry  = (mp.Y - 36) - button.AbsolutePosition.Y
+        local dot = Instance.new("Frame")
+        dot.AnchorPoint         = Vector2.new(0.5, 0.5)
+        dot.Position            = UDim2.fromOffset(rx, ry)
+        dot.Size                = UDim2.fromOffset(0, 0)
+        dot.BackgroundColor3    = Color3.fromRGB(255, 255, 255)
+        dot.BackgroundTransparency = 0.75
+        dot.BorderSizePixel     = 0
+        dot.ZIndex              = 99
+        dot.Parent              = button
+        corner(dot, 999)
+        local maxSize = math.max(button.AbsoluteSize.X, button.AbsoluteSize.Y) * 0.6
+        tween(dot, {Size = UDim2.fromOffset(maxSize, maxSize), BackgroundTransparency = 1}, 0.35, Enum.EasingStyle.Quad)
+        game.Debris:AddItem(dot, 0.4)
+    end)
+end
+
+local function sfx(id, vol)
+    local s = Instance.new("Sound")
+    s.SoundId = "rbxassetid://" .. tostring(id)
+    s.Volume  = vol or 0.18
+    s.Parent  = ScreenGui
+    s:Play()
+    game.Debris:AddItem(s, 2)
+end
+
+-- ───────────────────────────────────────────────
+-- Theme engine  (live-swappable)
+-- ───────────────────────────────────────────────
+local Theme = {
+    -- Accent pair
+    Accent      = Color3.fromRGB(90, 120, 255),
+    AccentDark  = Color3.fromRGB(50,  70, 180),
+    AccentGlow  = Color3.fromRGB(130, 160, 255),
+
+    -- Surfaces
+    BgDeep      = Color3.fromRGB( 8,  8, 18),
+    BgPanel     = Color3.fromRGB(14, 14, 28),
+    BgCard      = Color3.fromRGB(20, 20, 40),
+    BgHover     = Color3.fromRGB(28, 28, 55),
+
+    -- Text
+    TextPrimary  = Color3.fromRGB(230, 230, 255),
+    TextSecondary= Color3.fromRGB(130, 130, 170),
+    TextMuted    = Color3.fromRGB( 80,  80, 120),
+
+    -- Status
+    Green        = Color3.fromRGB( 60, 210, 110),
+    GreenDark    = Color3.fromRGB( 20, 120,  60),
+    Red          = Color3.fromRGB(220,  60,  80),
+}
+
+-- Named presets (used by UI Settings)
+local Presets = {
+    ["Neon Blue"]   = {Accent=Color3.fromRGB(90,120,255),  AccentDark=Color3.fromRGB(50,70,180),  AccentGlow=Color3.fromRGB(130,160,255), BgDeep=Color3.fromRGB(8,8,18),   BgPanel=Color3.fromRGB(14,14,28),  BgCard=Color3.fromRGB(20,20,40)},
+    ["Crimson"]     = {Accent=Color3.fromRGB(220,50,90),   AccentDark=Color3.fromRGB(140,20,50),  AccentGlow=Color3.fromRGB(255,100,130),BgDeep=Color3.fromRGB(12,5,8),   BgPanel=Color3.fromRGB(20,8,12),   BgCard=Color3.fromRGB(30,10,18)},
+    ["Emerald"]     = {Accent=Color3.fromRGB(40,210,110),  AccentDark=Color3.fromRGB(20,130,60),  AccentGlow=Color3.fromRGB(80,255,150), BgDeep=Color3.fromRGB(5,12,8),   BgPanel=Color3.fromRGB(8,18,12),   BgCard=Color3.fromRGB(10,25,16)},
+    ["Gold"]        = {Accent=Color3.fromRGB(230,180,40),  AccentDark=Color3.fromRGB(150,110,10), AccentGlow=Color3.fromRGB(255,220,100),BgDeep=Color3.fromRGB(14,10,3),  BgPanel=Color3.fromRGB(22,16,5),   BgCard=Color3.fromRGB(30,22,7)},
+    ["Violet"]      = {Accent=Color3.fromRGB(160,60,255),  AccentDark=Color3.fromRGB(90,20,170),  AccentGlow=Color3.fromRGB(200,120,255),BgDeep=Color3.fromRGB(10,5,18),  BgPanel=Color3.fromRGB(16,8,28),   BgCard=Color3.fromRGB(22,12,40)},
+    ["Monochrome"]  = {Accent=Color3.fromRGB(200,200,200), AccentDark=Color3.fromRGB(100,100,100),AccentGlow=Color3.fromRGB(255,255,255),BgDeep=Color3.fromRGB(5,5,5),    BgPanel=Color3.fromRGB(12,12,12),  BgCard=Color3.fromRGB(20,20,20)},
+}
+
+-- Objects that need recoloring when theme changes
+local ThemeObjects = {} -- {obj, prop, key}
+local function reg(obj, prop, key)
+    table.insert(ThemeObjects, {obj=obj, prop=prop, key=key})
+    obj[prop] = Theme[key]
+    return obj
+end
+
+local function applyPreset(name)
+    local p = Presets[name]
+    if not p then return end
+    for k, v in pairs(p) do Theme[k] = v end
+    for _, entry in ipairs(ThemeObjects) do
+        if Theme[entry.key] then
+            entry.obj[entry.prop] = Theme[entry.key]
+        end
+    end
+end
+
+-- ───────────────────────────────────────────────
+-- Main window frame
+-- ───────────────────────────────────────────────
+local Library = {}
+
+function Library:Create(config)
+    config = config or {}
+    local winName = config.Name or "John's GUI"
+
+    -- Apply initial preset from config if given
+    if config.ThemePreset and Presets[config.ThemePreset] then
+        applyPreset(config.ThemePreset)
+    end
+
+    -- ── Window root
+    local Main = Instance.new("Frame")
+    Main.Name = "Main"
+    Main.Size = UDim2.fromOffset(540, 380)
+    Main.AnchorPoint = Vector2.new(0.5, 0.5)
+    Main.Position = UDim2.new(0.5, 0, 0.5, 0)
+    Main.BackgroundColor3 = Theme.BgPanel
+    Main.BorderSizePixel = 0
+    Main.ClipsDescendants = false
+    Main.Parent = ScreenGui
+    reg(Main, "BackgroundColor3", "BgPanel")
+    corner(Main, 12)
+
+    -- Outer glow border
+    local outerStroke = stroke(Main, Theme.Accent, 1.5, 0.3)
+    reg(outerStroke, "Color", "Accent")
+
+    -- Deep bg gradient
+    gradient(Main,
+        Color3.fromRGB(18, 18, 36),
+        Color3.fromRGB(10, 10, 22),
+        135
+    )
+
+    -- ── Scanline texture overlay (subtle)
+    local scanlines = Instance.new("Frame")
+    scanlines.Name = "Scanlines"
+    scanlines.Size = UDim2.new(1, 0, 1, 0)
+    scanlines.BackgroundTransparency = 1
+    scanlines.ZIndex = 0
+    scanlines.Parent = Main
+
+    -- ── Top bar
+    local TopBar = Instance.new("Frame")
+    TopBar.Name = "TopBar"
+    TopBar.Size = UDim2.new(1, 0, 0, 42)
+    TopBar.BackgroundColor3 = Theme.BgDeep
+    TopBar.BorderSizePixel = 0
+    TopBar.ZIndex = 2
+    TopBar.Parent = Main
+    reg(TopBar, "BackgroundColor3", "BgDeep")
+    corner(TopBar, 12)
+
+    -- Make top bar corners only on top: cover bottom corners with a filler
+    local topBarFill = Instance.new("Frame")
+    topBarFill.Size = UDim2.new(1, 0, 0.5, 0)
+    topBarFill.Position = UDim2.new(0, 0, 0.5, 0)
+    topBarFill.BackgroundColor3 = Theme.BgDeep
+    topBarFill.BorderSizePixel = 0
+    topBarFill.Parent = TopBar
+    reg(topBarFill, "BackgroundColor3", "BgDeep")
+
+    -- Accent line under top bar
+    local AccentLine = Instance.new("Frame")
+    AccentLine.Name = "AccentLine"
+    AccentLine.Size = UDim2.new(1, 0, 0, 1.5)
+    AccentLine.Position = UDim2.new(0, 0, 1, 0)
+    AccentLine.BackgroundColor3 = Theme.Accent
+    AccentLine.BorderSizePixel = 0
+    AccentLine.ZIndex = 3
+    AccentLine.Parent = TopBar
+    reg(AccentLine, "BackgroundColor3", "Accent")
+    gradient(AccentLine, Theme.AccentGlow, Theme.AccentDark, 0)
+
+    -- Logo / accent dot
+    local logoDot = Instance.new("Frame")
+    logoDot.Size = UDim2.fromOffset(8, 8)
+    logoDot.Position = UDim2.new(0, 14, 0.5, -4)
+    logoDot.BackgroundColor3 = Theme.Accent
+    logoDot.BorderSizePixel = 0
+    logoDot.ZIndex = 4
+    logoDot.Parent = TopBar
+    corner(logoDot, 4)
+    reg(logoDot, "BackgroundColor3", "Accent")
+
+    -- Glow behind dot
+    local dotGlow = Instance.new("Frame")
+    dotGlow.Size = UDim2.fromOffset(20, 20)
+    dotGlow.Position = UDim2.new(0, 8, 0.5, -10)
+    dotGlow.BackgroundColor3 = Theme.Accent
+    dotGlow.BackgroundTransparency = 0.82
+    dotGlow.BorderSizePixel = 0
+    dotGlow.ZIndex = 3
+    dotGlow.Parent = TopBar
+    corner(dotGlow, 10)
+    reg(dotGlow, "BackgroundColor3", "Accent")
+
+    -- Window title
+    local TitleLabel = Instance.new("TextLabel")
+    TitleLabel.Name = "Title"
+    TitleLabel.Text = winName
+    TitleLabel.Font = Enum.Font.GothamBold
+    TitleLabel.TextSize = 15
+    TitleLabel.TextColor3 = Theme.TextPrimary
+    TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+    TitleLabel.BackgroundTransparency = 1
+    TitleLabel.Position = UDim2.new(0, 30, 0, 0)
+    TitleLabel.Size = UDim2.new(0.5, 0, 1, 0)
+    TitleLabel.ZIndex = 5
+    TitleLabel.Parent = TopBar
+    reg(TitleLabel, "TextColor3", "TextPrimary")
+
+    -- FPS counter (right side)
+    local FPSLabel = Instance.new("TextLabel")
+    FPSLabel.Name = "FPS"
+    FPSLabel.Text = "— fps"
+    FPSLabel.Font = Enum.Font.Gotham
+    FPSLabel.TextSize = 11
+    FPSLabel.TextColor3 = Theme.TextMuted
+    FPSLabel.TextXAlignment = Enum.TextXAlignment.Right
+    FPSLabel.BackgroundTransparency = 1
+    FPSLabel.Position = UDim2.new(0.55, 0, 0, 0)
+    FPSLabel.Size = UDim2.new(0.22, 0, 1, 0)
+    FPSLabel.ZIndex = 5
+    FPSLabel.Parent = TopBar
+    reg(FPSLabel, "TextColor3", "TextMuted")
+
+    -- Ping counter
+    local PingLabel = Instance.new("TextLabel")
+    PingLabel.Name = "Ping"
+    PingLabel.Text = "—ms"
+    PingLabel.Font = Enum.Font.Gotham
+    PingLabel.TextSize = 11
+    PingLabel.TextColor3 = Theme.TextMuted
+    PingLabel.TextXAlignment = Enum.TextXAlignment.Right
+    PingLabel.BackgroundTransparency = 1
+    PingLabel.Position = UDim2.new(0.77, 0, 0, 0)
+    PingLabel.Size = UDim2.new(0.14, 0, 1, 0)
+    PingLabel.ZIndex = 5
+    PingLabel.Parent = TopBar
+    reg(PingLabel, "TextColor3", "TextMuted")
+
+    -- Close button
+    local CloseBtn = Instance.new("TextButton")
+    CloseBtn.Name = "Close"
+    CloseBtn.Text = "✕"
+    CloseBtn.Font = Enum.Font.GothamBold
+    CloseBtn.TextSize = 14
+    CloseBtn.TextColor3 = Theme.TextMuted
+    CloseBtn.BackgroundColor3 = Theme.BgCard
+    CloseBtn.AutoButtonColor = false
+    CloseBtn.Size = UDim2.fromOffset(26, 26)
+    CloseBtn.Position = UDim2.new(1, -36, 0.5, -13)
+    CloseBtn.ZIndex = 6
+    CloseBtn.Parent = TopBar
+    corner(CloseBtn, 6)
+    reg(CloseBtn, "BackgroundColor3", "BgCard")
+    reg(CloseBtn, "TextColor3", "TextMuted")
+
+    CloseBtn.MouseEnter:Connect(function()
+        tween(CloseBtn, {BackgroundColor3 = Theme.Red, TextColor3 = Color3.fromRGB(255,255,255)}, 0.15)
+    end)
+    CloseBtn.MouseLeave:Connect(function()
+        tween(CloseBtn, {BackgroundColor3 = Theme.BgCard, TextColor3 = Theme.TextMuted}, 0.15)
+    end)
+    CloseBtn.MouseButton1Click:Connect(function()
+        sfx(9125654187)
+        tween(Main, {Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1}, 0.2, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+        task.delay(0.25, function() ScreenGui:Destroy() end)
+    end)
+
+    -- Minimize button
+    local MinBtn = Instance.new("TextButton")
+    MinBtn.Name = "Minimize"
+    MinBtn.Text = "─"
+    MinBtn.Font = Enum.Font.GothamBold
+    MinBtn.TextSize = 14
+    MinBtn.TextColor3 = Theme.TextMuted
+    MinBtn.BackgroundColor3 = Theme.BgCard
+    MinBtn.AutoButtonColor = false
+    MinBtn.Size = UDim2.fromOffset(26, 26)
+    MinBtn.Position = UDim2.new(1, -66, 0.5, -13)
+    MinBtn.ZIndex = 6
+    MinBtn.Parent = TopBar
+    corner(MinBtn, 6)
+    reg(MinBtn, "BackgroundColor3", "BgCard")
+    reg(MinBtn, "TextColor3", "TextMuted")
+
+    local minimized = false
+    local ContentHolder -- defined below
+
+    MinBtn.MouseEnter:Connect(function()
+        tween(MinBtn, {BackgroundColor3 = Theme.BgHover, TextColor3 = Theme.TextPrimary}, 0.15)
+    end)
+    MinBtn.MouseLeave:Connect(function()
+        tween(MinBtn, {BackgroundColor3 = Theme.BgCard, TextColor3 = Theme.TextMuted}, 0.15)
+    end)
+    MinBtn.MouseButton1Click:Connect(function()
+        minimized = not minimized
+        if minimized then
+            tween(Main, {Size = UDim2.fromOffset(540, 42)}, 0.2, Enum.EasingStyle.Quart)
+        else
+            tween(Main, {Size = UDim2.fromOffset(540, 380)}, 0.25, Enum.EasingStyle.Back)
+        end
+    end)
+
+    -- ── Sidebar tab rail  (left column)
+    local SideRail = Instance.new("Frame")
+    SideRail.Name = "SideRail"
+    SideRail.Size = UDim2.new(0, 110, 1, -42)
+    SideRail.Position = UDim2.new(0, 0, 0, 42)
+    SideRail.BackgroundColor3 = Theme.BgDeep
+    SideRail.BorderSizePixel = 0
+    SideRail.ZIndex = 2
+    SideRail.Parent = Main
+    reg(SideRail, "BackgroundColor3", "BgDeep")
+
+    -- Right border accent on rail
+    local railBorder = Instance.new("Frame")
+    railBorder.Size = UDim2.new(0, 1, 1, 0)
+    railBorder.Position = UDim2.new(1, 0, 0, 0)
+    railBorder.BackgroundColor3 = Theme.Accent
+    railBorder.BackgroundTransparency = 0.7
+    railBorder.BorderSizePixel = 0
+    railBorder.Parent = SideRail
+    reg(railBorder, "BackgroundColor3", "Accent")
+
+    local SideList = Instance.new("UIListLayout")
+    SideList.Padding = UDim.new(0, 4)
+    SideList.SortOrder = Enum.SortOrder.LayoutOrder
+    SideList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    SideList.Parent = SideRail
+
+    local SidePad = Instance.new("UIPadding")
+    SidePad.PaddingTop = UDim.new(0, 10)
+    SidePad.Parent = SideRail
+
+    -- ── Content area (right of sidebar)
+    ContentHolder = Instance.new("Frame")
+    ContentHolder.Name = "ContentHolder"
+    ContentHolder.Size = UDim2.new(1, -110, 1, -42)
+    ContentHolder.Position = UDim2.new(0, 110, 0, 42)
+    ContentHolder.BackgroundTransparency = 1
+    ContentHolder.ClipsDescendants = true
+    ContentHolder.ZIndex = 2
+    ContentHolder.Parent = Main
+
+    -- ── FPS / Ping update loop
+    if not RunService:IsStudio() then
+        local frameCount = 0
+        local lastT = tick()
+        RunService.RenderStepped:Connect(function()
+            frameCount += 1
+            local now = tick()
+            if now - lastT >= 1 then
+                FPSLabel.Text = frameCount .. " fps"
+                frameCount = 0
+                lastT = now
+            end
+            local ok, ping = pcall(function()
+                return math.floor(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue())
+            end)
+            if ok then PingLabel.Text = ping .. "ms" end
+        end)
+    end
+
+    -- ── Dragging
+    local dragging, dragStart, startPos = false, nil, nil
+    TopBar.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging  = true
+            dragStart = inp.Position
+            startPos  = Main.Position
+        end
+    end)
+    TopBar.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(inp)
+        if dragging and inp.UserInputType == Enum.UserInputType.MouseMovement then
+            local d = inp.Position - dragStart
+            tween(Main, {
+                Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
+                                     startPos.Y.Scale, startPos.Y.Offset + d.Y)
+            }, 0.1, Enum.EasingStyle.Quad)
+        end
+    end)
+
+    -- ── Hide / show keybind (RightAlt)
+    local hidden = false
+    local hiddenPos = UDim2.new(0.5, 0, 2.5, 0)
+    UserInputService.InputBegan:Connect(function(inp, gp)
+        if gp then return end
+        if inp.KeyCode == Enum.KeyCode.RightAlt then
+            hidden = not hidden
+            if hidden then
+                local savedPos = Main.Position
+                tween(Main, {Position = hiddenPos, BackgroundTransparency = 1}, 0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+                task.delay(0.21, function() Main.Visible = false end)
+                startPos = savedPos
+            else
+                Main.Visible = true
+                Main.BackgroundTransparency = 0
+                Main.Position = hiddenPos
+                tween(Main, {Position = startPos or UDim2.new(0.5,0,0.5,0)}, 0.25, Enum.EasingStyle.Back)
+            end
+        end
+    end)
+
+    -- ── Startup animation
+    Main.Size = UDim2.fromOffset(0, 0)
+    Main.BackgroundTransparency = 1
+    tween(Main, {Size = UDim2.fromOffset(540, 380), BackgroundTransparency = 0}, 0.35, Enum.EasingStyle.Back)
+
+    -- ── Startup sound
+    if config.StartupSound then sfx(config.StartupSound:gsub("rbxassetid://", ""), 1) end
+
+    -- ═══════════════════════════════════════════
+    -- Tab builder
+    -- ═══════════════════════════════════════════
+    local tabs = {}
+    local activeTab = nil
+
+    local function switchTab(tabData)
+        if activeTab == tabData then return end
+        if activeTab then
+            tween(activeTab.btn, {BackgroundColor3 = Color3.fromRGB(0,0,0), BackgroundTransparency = 1, TextColor3 = Theme.TextSecondary}, 0.15)
+            activeTab.btn:FindFirstChild("Indicator") and tween(activeTab.btn.Indicator, {BackgroundTransparency = 1}, 0.15)
+            tween(activeTab.page, {Position = UDim2.new(1, 0, 0, 0)}, 0.18, Enum.EasingStyle.Quart)
+        end
+        activeTab = tabData
+        tween(tabData.btn, {BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.8, TextColor3 = Theme.TextPrimary}, 0.15)
+        tabData.btn:FindFirstChild("Indicator") and tween(tabData.btn.Indicator, {BackgroundTransparency = 0}, 0.15)
+        tabData.page.Position = UDim2.new(-1, 0, 0, 0)
+        tween(tabData.page, {Position = UDim2.new(0, 0, 0, 0)}, 0.22, Enum.EasingStyle.Quart)
+    end
+
+    local tabHandler = {}
+
+    -- ── built-in UI Settings tab (always last)
+    local function buildSettingsTab()
+        -- Tab button
+        local btn = Instance.new("TextButton")
+        btn.Name = "tab_Settings"
+        btn.Text = "⚙ Settings"
+        btn.Font = Enum.Font.Gotham
+        btn.TextSize = 12
+        btn.TextColor3 = Theme.TextSecondary
+        btn.AutoButtonColor = false
+        btn.BackgroundColor3 = Theme.Accent
+        btn.BackgroundTransparency = 1
+        btn.Size = UDim2.new(1, -12, 0, 32)
+        btn.TextXAlignment = Enum.TextXAlignment.Left
+        btn.ZIndex = 3
+        btn.Parent = SideRail
+        corner(btn, 6)
+        reg(btn, "TextColor3", "TextSecondary")
+
+        local btnPad = Instance.new("UIPadding")
+        btnPad.PaddingLeft = UDim.new(0, 10)
+        btnPad.Parent = btn
+
+        local indicator = Instance.new("Frame")
+        indicator.Name = "Indicator"
+        indicator.Size = UDim2.fromOffset(3, 18)
+        indicator.Position = UDim2.new(0, -6, 0.5, -9)
+        indicator.BackgroundColor3 = Theme.AccentGlow
+        indicator.BackgroundTransparency = 1
+        indicator.BorderSizePixel = 0
+        indicator.Parent = btn
+        corner(indicator, 2)
+        reg(indicator, "BackgroundColor3", "AccentGlow")
+
+        -- Page
+        local page = Instance.new("ScrollingFrame")
+        page.Name = "page_Settings"
+        page.Size = UDim2.new(1, 0, 1, 0)
+        page.Position = UDim2.new(1, 0, 0, 0)
+        page.BackgroundTransparency = 1
+        page.CanvasSize = UDim2.new(0, 0, 0, 0)
+        page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        page.ScrollBarThickness = 2
+        page.ScrollBarImageColor3 = Theme.Accent
+        page.BorderSizePixel = 0
+        page.ZIndex = 2
+        page.Parent = ContentHolder
+
+        local pagePad = Instance.new("UIPadding")
+        pagePad.PaddingTop = UDim.new(0, 10)
+        pagePad.PaddingLeft = UDim.new(0, 10)
+        pagePad.PaddingRight = UDim.new(0, 10)
+        pagePad.Parent = page
+
+        local pageList = Instance.new("UIListLayout")
+        pageList.Padding = UDim.new(0, 6)
+        pageList.SortOrder = Enum.SortOrder.LayoutOrder
+        pageList.Parent = page
+
+        local tabData = {btn = btn, page = page}
+        table.insert(tabs, tabData)
+
+        btn.MouseEnter:Connect(function()
+            if activeTab ~= tabData then
+                tween(btn, {BackgroundTransparency = 0.88}, 0.12)
+            end
+        end)
+        btn.MouseLeave:Connect(function()
+            if activeTab ~= tabData then
+                tween(btn, {BackgroundTransparency = 1}, 0.12)
+            end
+        end)
+        btn.MouseButton1Click:Connect(function() switchTab(tabData) end)
+
+        -- ─── Settings content ───────────────────
+        local function settingsSectionLabel(text)
+            local lbl = Instance.new("TextLabel")
+            lbl.Text = text
+            lbl.Font = Enum.Font.GothamBold
+            lbl.TextSize = 10
+            lbl.TextColor3 = Theme.TextMuted
+            lbl.TextXAlignment = Enum.TextXAlignment.Left
+            lbl.BackgroundTransparency = 1
+            lbl.Size = UDim2.new(1, 0, 0, 18)
+            lbl.ZIndex = 3
+            lbl.Parent = page
+            reg(lbl, "TextColor3", "TextMuted")
+        end
+
+        -- Section: Appearance
+        settingsSectionLabel("  APPEARANCE")
+
+        -- Theme preset dropdown
+        local themeCard = Instance.new("Frame")
+        themeCard.Size = UDim2.new(1, 0, 0, 40)
+        themeCard.BackgroundColor3 = Theme.BgCard
+        themeCard.BorderSizePixel = 0
+        themeCard.ZIndex = 3
+        themeCard.Parent = page
+        corner(themeCard, 8)
+        reg(themeCard, "BackgroundColor3", "BgCard")
+
+        local themeLabel = Instance.new("TextLabel")
+        themeLabel.Text = "Color Preset"
+        themeLabel.Font = Enum.Font.Gotham
+        themeLabel.TextSize = 13
+        themeLabel.TextColor3 = Theme.TextPrimary
+        themeLabel.TextXAlignment = Enum.TextXAlignment.Left
+        themeLabel.BackgroundTransparency = 1
+        themeLabel.Position = UDim2.new(0, 12, 0, 0)
+        themeLabel.Size = UDim2.new(0.5, 0, 1, 0)
+        themeLabel.ZIndex = 4
+        themeLabel.Parent = themeCard
+        reg(themeLabel, "TextColor3", "TextPrimary")
+
+        local presetNames = {}
+        for k in pairs(Presets) do table.insert(presetNames, k) end
+        table.sort(presetNames)
+
+        local currentPresetIdx = 1
+        local presetBtn = Instance.new("TextButton")
+        presetBtn.Text = presetNames[currentPresetIdx] .. " ▾"
+        presetBtn.Font = Enum.Font.Gotham
+        presetBtn.TextSize = 11
+        presetBtn.TextColor3 = Theme.TextPrimary
+        presetBtn.BackgroundColor3 = Theme.BgDeep
+        presetBtn.AutoButtonColor = false
+        presetBtn.Size = UDim2.fromOffset(120, 26)
+        presetBtn.Position = UDim2.new(1, -132, 0.5, -13)
+        presetBtn.ZIndex = 4
+        presetBtn.Parent = themeCard
+        corner(presetBtn, 6)
+        reg(presetBtn, "BackgroundColor3", "BgDeep")
+        reg(presetBtn, "TextColor3", "TextPrimary")
+
+        presetBtn.MouseButton1Click:Connect(function()
+            -- cycle through presets
+            currentPresetIdx = currentPresetIdx % #presetNames + 1
+            local name = presetNames[currentPresetIdx]
+            presetBtn.Text = name .. " ▾"
+            applyPreset(name)
+            sfx(6895079853, 0.15)
+        end)
+
+        -- Toggle: Compact mode
+        local compactCard = Instance.new("Frame")
+        compactCard.Size = UDim2.new(1, 0, 0, 40)
+        compactCard.BackgroundColor3 = Theme.BgCard
+        compactCard.BorderSizePixel = 0
+        compactCard.ZIndex = 3
+        compactCard.Parent = page
+        corner(compactCard, 8)
+        reg(compactCard, "BackgroundColor3", "BgCard")
+
+        local compactLbl = Instance.new("TextLabel")
+        compactLbl.Text = "Compact Mode"
+        compactLbl.Font = Enum.Font.Gotham
+        compactLbl.TextSize = 13
+        compactLbl.TextColor3 = Theme.TextPrimary
+        compactLbl.TextXAlignment = Enum.TextXAlignment.Left
+        compactLbl.BackgroundTransparency = 1
+        compactLbl.Position = UDim2.new(0, 12, 0, 0)
+        compactLbl.Size = UDim2.new(0.6, 0, 1, 0)
+        compactLbl.ZIndex = 4
+        compactLbl.Parent = compactCard
+        reg(compactLbl, "TextColor3", "TextPrimary")
+
+        local compactSub = Instance.new("TextLabel")
+        compactSub.Text = "Shrinks the window"
+        compactSub.Font = Enum.Font.Gotham
+        compactSub.TextSize = 10
+        compactSub.TextColor3 = Theme.TextMuted
+        compactSub.TextXAlignment = Enum.TextXAlignment.Left
+        compactSub.BackgroundTransparency = 1
+        compactSub.Position = UDim2.new(0, 12, 0.5, 0)
+        compactSub.Size = UDim2.new(0.6, 0, 0.5, 0)
+        compactSub.ZIndex = 4
+        compactSub.Parent = compactCard
+        reg(compactSub, "TextColor3", "TextMuted")
+
+        local compactToggle = Instance.new("TextButton")
+        compactToggle.Text = "OFF"
+        compactToggle.Font = Enum.Font.GothamBold
+        compactToggle.TextSize = 11
+        compactToggle.AutoButtonColor = false
+        compactToggle.Size = UDim2.fromOffset(48, 24)
+        compactToggle.Position = UDim2.new(1, -58, 0.5, -12)
+        compactToggle.BackgroundColor3 = Theme.BgDeep
+        compactToggle.TextColor3 = Theme.TextMuted
+        compactToggle.ZIndex = 4
+        compactToggle.Parent = compactCard
+        corner(compactToggle, 12)
+
+        local compactOn = false
+        compactToggle.MouseButton1Click:Connect(function()
+            compactOn = not compactOn
+            if compactOn then
+                tween(compactToggle, {BackgroundColor3 = Theme.Green, TextColor3 = Color3.fromRGB(255,255,255)}, 0.15)
+                compactToggle.Text = "ON"
+                tween(Main, {Size = UDim2.fromOffset(440, 300)}, 0.2, Enum.EasingStyle.Quart)
+            else
+                tween(compactToggle, {BackgroundColor3 = Theme.BgDeep, TextColor3 = Theme.TextMuted}, 0.15)
+                compactToggle.Text = "OFF"
+                tween(Main, {Size = UDim2.fromOffset(540, 380)}, 0.25, Enum.EasingStyle.Back)
+            end
+            sfx(6895079853, 0.15)
+        end)
+
+        -- Section: Keybinds
+        settingsSectionLabel("  KEYBINDS")
+
+        local keybindCard = Instance.new("Frame")
+        keybindCard.Size = UDim2.new(1, 0, 0, 40)
+        keybindCard.BackgroundColor3 = Theme.BgCard
+        keybindCard.BorderSizePixel = 0
+        keybindCard.ZIndex = 3
+        keybindCard.Parent = page
+        corner(keybindCard, 8)
+        reg(keybindCard, "BackgroundColor3", "BgCard")
+
+        local kbLbl = Instance.new("TextLabel")
+        kbLbl.Text = "Toggle GUI"
+        kbLbl.Font = Enum.Font.Gotham
+        kbLbl.TextSize = 13
+        kbLbl.TextColor3 = Theme.TextPrimary
+        kbLbl.TextXAlignment = Enum.TextXAlignment.Left
+        kbLbl.BackgroundTransparency = 1
+        kbLbl.Position = UDim2.new(0, 12, 0, 0)
+        kbLbl.Size = UDim2.new(0.5, 0, 1, 0)
+        kbLbl.ZIndex = 4
+        kbLbl.Parent = keybindCard
+        reg(kbLbl, "TextColor3", "TextPrimary")
+
+        local kbTag = Instance.new("TextLabel")
+        kbTag.Text = "Right Alt"
+        kbTag.Font = Enum.Font.GothamBold
+        kbTag.TextSize = 11
+        kbTag.TextColor3 = Theme.Accent
+        kbTag.BackgroundColor3 = Theme.BgDeep
+        kbTag.BackgroundTransparency = 0
+        kbTag.Size = UDim2.fromOffset(80, 24)
+        kbTag.Position = UDim2.new(1, -90, 0.5, -12)
+        kbTag.ZIndex = 4
+        kbTag.Parent = keybindCard
+        corner(kbTag, 6)
+        stroke(kbTag, Theme.Accent, 1, 0.5)
+        reg(kbTag, "TextColor3", "Accent")
+        reg(kbTag, "BackgroundColor3", "BgDeep")
+
+        -- Section: Info
+        settingsSectionLabel("  INFORMATION")
+
+        local infoCard = Instance.new("Frame")
+        infoCard.Size = UDim2.new(1, 0, 0, 70)
+        infoCard.BackgroundColor3 = Theme.BgCard
+        infoCard.BorderSizePixel = 0
+        infoCard.ZIndex = 3
+        infoCard.Parent = page
+        corner(infoCard, 8)
+        reg(infoCard, "BackgroundColor3", "BgCard")
+        stroke(infoCard, Theme.Accent, 1, 0.6)
+
+        local infoLines = {
+            "Script by John  •  v2.0",
+            "Discord: syndraaaa_",
+            "Server: discord.gg/mFusYUmyry"
+        }
+        for i, line in ipairs(infoLines) do
+            local lbl = Instance.new("TextLabel")
+            lbl.Text = line
+            lbl.Font = i == 1 and Enum.Font.GothamBold or Enum.Font.Gotham
+            lbl.TextSize = 12
+            lbl.TextColor3 = i == 1 and Theme.TextPrimary or Theme.TextSecondary
+            lbl.TextXAlignment = Enum.TextXAlignment.Left
+            lbl.BackgroundTransparency = 1
+            lbl.Position = UDim2.new(0, 12, 0, (i - 1) * 22 + 6)
+            lbl.Size = UDim2.new(1, -12, 0, 22)
+            lbl.ZIndex = 4
+            lbl.Parent = infoCard
+            reg(lbl, "TextColor3", i == 1 and "TextPrimary" or "TextSecondary")
+        end
+    end
+
+    -- ── Tab() method
+    function tabHandler:Tab(name, icon)
+        icon = icon or ""
+
+        -- Tab button in rail
+        local btn = Instance.new("TextButton")
+        btn.Name = "tab_" .. name
+        btn.Text = (icon ~= "" and icon .. " " or "") .. name
+        btn.Font = Enum.Font.Gotham
+        btn.TextSize = 12
+        btn.TextColor3 = Theme.TextSecondary
+        btn.AutoButtonColor = false
+        btn.BackgroundColor3 = Theme.Accent
+        btn.BackgroundTransparency = 1
+        btn.Size = UDim2.new(1, -12, 0, 32)
+        btn.TextXAlignment = Enum.TextXAlignment.Left
+        btn.LayoutOrder = #tabs
+        btn.ZIndex = 3
+        btn.Parent = SideRail
+        corner(btn, 6)
+        reg(btn, "TextColor3", "TextSecondary")
+
+        local btnPad = Instance.new("UIPadding")
+        btnPad.PaddingLeft = UDim.new(0, 10)
+        btnPad.Parent = btn
+
+        -- Active indicator bar
+        local indicator = Instance.new("Frame")
+        indicator.Name = "Indicator"
+        indicator.Size = UDim2.fromOffset(3, 18)
+        indicator.Position = UDim2.new(0, -6, 0.5, -9)
+        indicator.BackgroundColor3 = Theme.AccentGlow
+        indicator.BackgroundTransparency = 1
+        indicator.BorderSizePixel = 0
+        indicator.Parent = btn
+        corner(indicator, 2)
+        reg(indicator, "BackgroundColor3", "AccentGlow")
+
+        -- Content page
+        local page = Instance.new("ScrollingFrame")
+        page.Name = "page_" .. name
+        page.Size = UDim2.new(1, 0, 1, 0)
+        page.Position = UDim2.new(1, 0, 0, 0)
+        page.BackgroundTransparency = 1
+        page.CanvasSize = UDim2.new(0, 0, 0, 0)
+        page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        page.ScrollBarThickness = 2
+        page.ScrollBarImageColor3 = Theme.Accent
+        page.BorderSizePixel = 0
+        page.ZIndex = 2
+        page.Parent = ContentHolder
+
+        local pagePad = Instance.new("UIPadding")
+        pagePad.PaddingTop = UDim.new(0, 10)
+        pagePad.PaddingLeft = UDim.new(0, 10)
+        pagePad.PaddingRight = UDim.new(0, 10)
+        pagePad.Parent = page
+
+        local pageList = Instance.new("UIListLayout")
+        pageList.Padding = UDim.new(0, 6)
+        pageList.SortOrder = Enum.SortOrder.LayoutOrder
+        pageList.Parent = page
+
+        local tabData = {btn = btn, page = page}
+        table.insert(tabs, tabData)
+
+        -- Activate first tab automatically
+        if #tabs == 1 then switchTab(tabData) end
+
+        btn.MouseEnter:Connect(function()
+            if activeTab ~= tabData then
+                tween(btn, {BackgroundTransparency = 0.88}, 0.12)
+                sfx(10066942189, 0.12)
+            end
+        end)
+        btn.MouseLeave:Connect(function()
+            if activeTab ~= tabData then
+                tween(btn, {BackgroundTransparency = 1}, 0.12)
+            end
+        end)
+        btn.MouseButton1Click:Connect(function()
+            switchTab(tabData)
+            sfx(6895079853, 0.15)
+        end)
+
+        -- ═══════════════════════════════════════
+        -- Element builder
+        -- ═══════════════════════════════════════
+        local E = {}
+
+        -- internal card factory
+        local function card(height, parent)
+            local c = Instance.new("Frame")
+            c.Size = UDim2.new(1, 0, 0, height or 40)
+            c.BackgroundColor3 = Theme.BgCard
+            c.BorderSizePixel = 0
+            c.ZIndex = 3
+            c.Parent = parent or page
+            corner(c, 8)
+            reg(c, "BackgroundColor3", "BgCard")
+            return c
+        end
+
+        local function cardLabel(parent, text, xoff, yoff, w, h, size, bold, colorKey)
+            local lbl = Instance.new("TextLabel")
+            lbl.Text = text
+            lbl.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
+            lbl.TextSize = size or 13
+            lbl.TextColor3 = Theme[colorKey or "TextPrimary"]
+            lbl.TextXAlignment = Enum.TextXAlignment.Left
+            lbl.BackgroundTransparency = 1
+            lbl.Position = UDim2.new(0, xoff or 12, 0, yoff or 0)
+            lbl.Size = UDim2.new(w or 0.6, 0, h or 1, 0)
+            lbl.ZIndex = 4
+            lbl.Parent = parent
+            reg(lbl, "TextColor3", colorKey or "TextPrimary")
+            return lbl
+        end
+
+        -- ─── Label ───────────────────────────────
+        function E:Label(text)
+            local c = card(30)
+            stroke(c, Theme.Accent, 1, 0.75)
+            cardLabel(c, "  " .. (text or "Label"), 0, 0, 1, 1, 12, false, "TextSecondary")
+        end
+
+        -- ─── Banner ──────────────────────────────
+        function E:Banner(id, height)
+            local img = Instance.new("ImageLabel")
+            img.Image = "rbxassetid://" .. tostring(id)
+            img.Size = UDim2.new(1, 0, 0, height or 100)
+            img.BackgroundColor3 = Theme.BgDeep
+            img.BorderSizePixel = 0
+            img.ScaleType = Enum.ScaleType.Crop
+            img.ZIndex = 3
+            img.Parent = page
+            corner(img, 8)
+        end
+
+        -- ─── Button ──────────────────────────────
+        function E:Button(text, desc, callback)
+            if type(desc) == "function" then callback = desc; desc = nil end
+            callback = callback or function() end
+
+            local height = desc and 48 or 38
+            local c = card(height)
+            ripple(c)
+
+            local icon = Instance.new("Frame")
+            icon.Size = UDim2.fromOffset(4, 20)
+            icon.Position = UDim2.new(0, 0, 0.5, -10)
+            icon.BackgroundColor3 = Theme.Accent
+            icon.BorderSizePixel = 0
+            icon.ZIndex = 4
+            icon.Parent = c
+            corner(icon, 2)
+            reg(icon, "BackgroundColor3", "Accent")
+
+            cardLabel(c, text or "Button", 14, desc and 7 or 0, 0.7, desc and 0.5 or 1, 13, true, "TextPrimary")
+            if desc then
+                cardLabel(c, desc, 14, nil, 0.75, 0.5, 10, false, "TextSecondary")
+                    .Position = UDim2.new(0, 14, 0.5, 0)
+            end
+
+            local arr = Instance.new("TextLabel")
+            arr.Text = "›"
+            arr.Font = Enum.Font.GothamBold
+            arr.TextSize = 18
+            arr.TextColor3 = Theme.Accent
+            arr.BackgroundTransparency = 1
+            arr.Position = UDim2.new(1, -26, 0, 0)
+            arr.Size = UDim2.fromOffset(20, height)
+            arr.ZIndex = 4
+            arr.Parent = c
+            reg(arr, "TextColor3", "Accent")
+
+            local btn = Instance.new("TextButton")
+            btn.Size = UDim2.new(1, 0, 1, 0)
+            btn.BackgroundTransparency = 1
+            btn.Text = ""
+            btn.ZIndex = 5
+            btn.Parent = c
+
+            btn.MouseEnter:Connect(function()
+                tween(c, {BackgroundColor3 = Theme.BgHover}, 0.15)
+                tween(arr, {TextColor3 = Theme.AccentGlow}, 0.15)
+            end)
+            btn.MouseLeave:Connect(function()
+                tween(c, {BackgroundColor3 = Theme.BgCard}, 0.15)
+                tween(arr, {TextColor3 = Theme.Accent}, 0.15)
+            end)
+            btn.MouseButton1Click:Connect(function()
+                sfx(6895079853, 0.15)
+                callback()
+            end)
+        end
+
+        -- ─── Toggle ──────────────────────────────
+        function E:Toggle(text, desc, callback)
+            if type(desc) == "function" then callback = desc; desc = nil end
+            callback = callback or function() end
+
+            local height = desc and 48 or 38
+            local c = card(height)
+
+            cardLabel(c, text or "Toggle", 14, desc and 7 or 0, 0.7, desc and 0.5 or 1, 13, true, "TextPrimary")
+            if desc then
+                cardLabel(c, desc, 14, nil, 0.75, 0.5, 10, false, "TextSecondary")
+                    .Position = UDim2.new(0, 14, 0.5, 0)
+            end
+
+            -- Pill toggle
+            local pill = Instance.new("Frame")
+            pill.Size = UDim2.fromOffset(40, 22)
+            pill.Position = UDim2.new(1, -50, 0.5, -11)
+            pill.BackgroundColor3 = Theme.BgDeep
+            pill.BorderSizePixel = 0
+            pill.ZIndex = 4
+            pill.Parent = c
+            corner(pill, 11)
+
+            local knob = Instance.new("Frame")
+            knob.Size = UDim2.fromOffset(16, 16)
+            knob.Position = UDim2.fromOffset(3, 3)
+            knob.BackgroundColor3 = Theme.TextMuted
+            knob.BorderSizePixel = 0
+            knob.ZIndex = 5
+            knob.Parent = pill
+            corner(knob, 8)
+
+            local tog = false
+            local yeah = {}
+
+            local function setState(v, silent)
+                tog = v
+                if v then
+                    tween(pill, {BackgroundColor3 = Theme.Green}, 0.18)
+                    tween(knob, {Position = UDim2.fromOffset(21, 3), BackgroundColor3 = Color3.fromRGB(255,255,255)}, 0.18)
+                else
+                    tween(pill, {BackgroundColor3 = Theme.BgDeep}, 0.18)
+                    tween(knob, {Position = UDim2.fromOffset(3, 3), BackgroundColor3 = Theme.TextMuted}, 0.18)
+                end
+                if not silent then callback(tog) end
+            end
+
+            function yeah.Set(v) setState(v, false) end
+
+            local btn = Instance.new("TextButton")
+            btn.Size = UDim2.new(1, 0, 1, 0)
+            btn.BackgroundTransparency = 1
+            btn.Text = ""
+            btn.ZIndex = 5
+            btn.Parent = c
+            btn.MouseEnter:Connect(function() tween(c, {BackgroundColor3 = Theme.BgHover}, 0.15) end)
+            btn.MouseLeave:Connect(function() tween(c, {BackgroundColor3 = Theme.BgCard}, 0.15) end)
+            btn.MouseButton1Click:Connect(function()
+                sfx(6895079853, 0.15)
+                setState(not tog)
+            end)
+
+            return yeah
+        end
+
+        -- ─── Slider ──────────────────────────────
+        function E:Slider(text, default, min, max, increment, callback)
+            min = min or 0; max = max or 100; increment = increment or 1
+            callback = callback or function() end
+
+            local function snap(v)
+                return math.clamp(math.round(v / increment) * increment, min, max)
+            end
+            local function dec(step)
+                local s = tostring(step)
+                local d = string.find(s, "%.")
+                return d and (#s - d) or 0
+            end
+            local DECS = dec(increment)
+            local current = snap(default or min)
+
+            local c = card(52)
+            cardLabel(c, text or "Slider", 12, 6, 0.65, 0, 13, true, "TextPrimary")
+
+            -- Value box
+            local valBox = Instance.new("TextBox")
+            valBox.Text = string.format("%." .. DECS .. "f", current)
+            valBox.Font = Enum.Font.GothamBold
+            valBox.TextSize = 12
+            valBox.TextColor3 = Theme.Accent
+            valBox.BackgroundColor3 = Theme.BgDeep
+            valBox.BackgroundTransparency = 0
+            valBox.Size = UDim2.fromOffset(52, 20)
+            valBox.Position = UDim2.new(1, -60, 0, 8)
+            valBox.ZIndex = 5
+            valBox.Parent = c
+            corner(valBox, 4)
+            reg(valBox, "TextColor3", "Accent")
+            reg(valBox, "BackgroundColor3", "BgDeep")
+
+            -- Track bg
+            local trackBg = Instance.new("Frame")
+            trackBg.Size = UDim2.new(1, -24, 0, 5)
+            trackBg.Position = UDim2.new(0, 12, 0, 38)
+            trackBg.BackgroundColor3 = Theme.BgDeep
+            trackBg.BorderSizePixel = 0
+            trackBg.ZIndex = 4
+            trackBg.Parent = c
+            corner(trackBg, 3)
+            reg(trackBg, "BackgroundColor3", "BgDeep")
+
+            -- Fill
+            local fill = Instance.new("Frame")
+            fill.Size = UDim2.fromScale((current - min) / (max - min), 1)
+            fill.BackgroundColor3 = Theme.Accent
+            fill.BorderSizePixel = 0
+            fill.ZIndex = 5
+            fill.Parent = trackBg
+            corner(fill, 3)
+            reg(fill, "BackgroundColor3", "Accent")
+
+            -- Thumb
+            local thumb = Instance.new("Frame")
+            thumb.Size = UDim2.fromOffset(13, 13)
+            thumb.AnchorPoint = Vector2.new(0.5, 0.5)
+            thumb.Position = UDim2.new((current - min) / (max - min), 0, 0.5, 0)
+            thumb.BackgroundColor3 = Theme.AccentGlow
+            thumb.BorderSizePixel = 0
+            thumb.ZIndex = 6
+            thumb.Parent = trackBg
+            corner(thumb, 7)
+            reg(thumb, "BackgroundColor3", "AccentGlow")
+
+            local function setVal(v)
+                v = snap(v)
+                current = v
+                local pct = (v - min) / (max - min)
+                tween(fill, {Size = UDim2.fromScale(pct, 1)}, 0.06, Enum.EasingStyle.Quad)
+                tween(thumb, {Position = UDim2.new(pct, 0, 0.5, 0)}, 0.06, Enum.EasingStyle.Quad)
+                valBox.Text = string.format("%." .. DECS .. "f", v)
+                callback(v)
+            end
+
+            local draggingSlider = false
+            local dragBtn = Instance.new("TextButton")
+            dragBtn.Size = UDim2.new(1, 0, 0, 20)
+            dragBtn.Position = UDim2.new(0, 0, 0, -8)
+            dragBtn.BackgroundTransparency = 1
+            dragBtn.Text = ""
+            dragBtn.ZIndex = 7
+            dragBtn.Parent = trackBg
+
+            dragBtn.InputBegan:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+                    draggingSlider = true
+                end
+            end)
+            UserInputService.InputEnded:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+                    draggingSlider = false
+                end
+            end)
+            RunService.RenderStepped:Connect(function()
+                if draggingSlider then
+                    local mx = UserInputService:GetMouseLocation().X
+                    local pct = math.clamp((mx - trackBg.AbsolutePosition.X) / trackBg.AbsoluteSize.X, 0, 1)
+                    setVal(min + (max - min) * pct)
+                end
+            end)
+            valBox.FocusLost:Connect(function()
+                setVal(tonumber(valBox.Text) or current)
+            end)
+        end
+
+        -- ─── Dropdown ────────────────────────────
+        function E:Dropdown(text, list, desc, callback)
+            if type(desc) == "function" then callback = desc; desc = nil end
+            callback = callback or function() end
+
+            local height = desc and 48 or 38
+            local c = card(height)
+            cardLabel(c, text or "Dropdown", 14, desc and 7 or 0, 0.55, desc and 0.5 or 1, 13, true, "TextPrimary")
+            if desc then
+                cardLabel(c, desc, 14, nil, 0.6, 0.5, 10, false, "TextSecondary")
+                    .Position = UDim2.new(0, 14, 0.5, 0)
+            end
+
+            local selected = list[1] or "Select"
+
+            local ddBtn = Instance.new("TextButton")
+            ddBtn.Text = selected .. " ▾"
+            ddBtn.Font = Enum.Font.Gotham
+            ddBtn.TextSize = 11
+            ddBtn.TextColor3 = Theme.TextPrimary
+            ddBtn.BackgroundColor3 = Theme.BgDeep
+            ddBtn.AutoButtonColor = false
+            ddBtn.Size = UDim2.fromOffset(110, 24)
+            ddBtn.Position = UDim2.new(1, -118, 0.5, -12)
+            ddBtn.ZIndex = 5
+            ddBtn.Parent = c
+            corner(ddBtn, 6)
+            reg(ddBtn, "BackgroundColor3", "BgDeep")
+            reg(ddBtn, "TextColor3", "TextPrimary")
+
+            local upd = {}
+            function upd.UpdateList(newList)
+                list = newList
+            end
+
+            ddBtn.MouseButton1Click:Connect(function()
+                sfx(6895079853, 0.12)
+                if location:FindFirstChild("_DDROP") then location:FindFirstChild("_DDROP"):Destroy() end
+
+                local tempSG = Instance.new("ScreenGui")
+                tempSG.Name = "_DDROP"
+                tempSG.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+                tempSG.Parent = location
+
+                local dropFrame = Instance.new("Frame")
+                dropFrame.Size = UDim2.fromOffset(ddBtn.AbsoluteSize.X, math.min(#list, 6) * 28 + 8)
+                dropFrame.Position = UDim2.fromOffset(ddBtn.AbsolutePosition.X, ddBtn.AbsolutePosition.Y + ddBtn.AbsoluteSize.Y + 4)
+                dropFrame.BackgroundColor3 = Theme.BgCard
+                dropFrame.BorderSizePixel = 0
+                dropFrame.ZIndex = 100
+                dropFrame.Parent = tempSG
+                corner(dropFrame, 8)
+                stroke(dropFrame, Theme.Accent, 1, 0.4)
+
+                local dList = Instance.new("UIListLayout")
+                dList.Padding = UDim.new(0, 2)
+                dList.Parent = dropFrame
+
+                local dPad = Instance.new("UIPadding")
+                dPad.PaddingTop = UDim.new(0, 4)
+                dPad.PaddingLeft = UDim.new(0, 4)
+                dPad.PaddingRight = UDim.new(0, 4)
+                dPad.Parent = dropFrame
+
+                for _, item in ipairs(list) do
+                    local itemBtn = Instance.new("TextButton")
+                    itemBtn.Text = item
+                    itemBtn.Font = Enum.Font.Gotham
+                    itemBtn.TextSize = 12
+                    itemBtn.TextColor3 = item == selected and Theme.Accent or Theme.TextPrimary
+                    itemBtn.BackgroundColor3 = Theme.BgCard
+                    itemBtn.AutoButtonColor = false
+                    itemBtn.Size = UDim2.new(1, 0, 0, 26)
+                    itemBtn.ZIndex = 101
+                    itemBtn.Parent = dropFrame
+                    corner(itemBtn, 5)
+
+                    itemBtn.MouseEnter:Connect(function()
+                        tween(itemBtn, {BackgroundColor3 = Theme.BgHover}, 0.1)
+                    end)
+                    itemBtn.MouseLeave:Connect(function()
+                        tween(itemBtn, {BackgroundColor3 = Theme.BgCard}, 0.1)
+                    end)
+                    itemBtn.MouseButton1Click:Connect(function()
+                        selected = item
+                        ddBtn.Text = item .. " ▾"
+                        callback(item)
+                        tempSG:Destroy()
+                    end)
+                end
+
+                local offConn
+                offConn = UserInputService.InputBegan:Connect(function(inp, gp)
+                    if gp then return end
+                    if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+                        task.wait(0.02)
+                        if location:FindFirstChild("_DDROP") then
+                            location:FindFirstChild("_DDROP"):Destroy()
+                        end
+                        offConn:Disconnect()
+                    end
+                end)
+            end)
+
+            return upd
+        end
+
+        -- ─── Textbox ─────────────────────────────
+        function E:Textbox(text, desc, callback)
+            if type(desc) == "function" then callback = desc; desc = nil end
+            callback = callback or function() end
+
+            local height = desc and 48 or 38
+            local c = card(height)
+            cardLabel(c, text or "Textbox", 14, desc and 7 or 0, 0.5, desc and 0.5 or 1, 13, true, "TextPrimary")
+            if desc then
+                cardLabel(c, desc, 14, nil, 0.6, 0.5, 10, false, "TextSecondary")
+                    .Position = UDim2.new(0, 14, 0.5, 0)
+            end
+
+            local tb = Instance.new("TextBox")
+            tb.Text = ""
+            tb.PlaceholderText = "type here..."
+            tb.Font = Enum.Font.Gotham
+            tb.TextSize = 11
+            tb.TextColor3 = Theme.TextPrimary
+            tb.PlaceholderColor3 = Theme.TextMuted
+            tb.BackgroundColor3 = Theme.BgDeep
+            tb.ClearTextOnFocus = false
+            tb.Size = UDim2.fromOffset(110, 24)
+            tb.Position = UDim2.new(1, -118, 0.5, -12)
+            tb.ZIndex = 5
+            tb.Parent = c
+            corner(tb, 6)
+            reg(tb, "TextColor3", "TextPrimary")
+            reg(tb, "BackgroundColor3", "BgDeep")
+
+            tb.Focused:Connect(function()
+                tween(tb, {BackgroundColor3 = Theme.BgHover}, 0.15)
+                stroke(tb, Theme.Accent, 1, 0.3)
+            end)
+            tb.FocusLost:Connect(function(enter)
+                tween(tb, {BackgroundColor3 = Theme.BgDeep}, 0.15)
+                if enter then callback(tb.Text) end
+            end)
+        end
+
+        -- ─── Section label ───────────────────────
+        function E:Section(text)
+            local row = Instance.new("Frame")
+            row.Size = UDim2.new(1, 0, 0, 20)
+            row.BackgroundTransparency = 1
+            row.ZIndex = 3
+            row.Parent = page
+
+            local line = Instance.new("Frame")
+            line.Size = UDim2.new(1, 0, 0, 1)
+            line.Position = UDim2.new(0, 0, 0.5, 0)
+            line.BackgroundColor3 = Theme.Accent
+            line.BackgroundTransparency = 0.65
+            line.BorderSizePixel = 0
+            line.ZIndex = 3
+            line.Parent = row
+            reg(line, "BackgroundColor3", "Accent")
+
+            local lbl = Instance.new("TextLabel")
+            lbl.Text = "  " .. (text or "") .. "  "
+            lbl.Font = Enum.Font.GothamBold
+            lbl.TextSize = 10
+            lbl.TextColor3 = Theme.Accent
+            lbl.BackgroundColor3 = Theme.BgPanel
+            lbl.BackgroundTransparency = 0
+            lbl.AnchorPoint = Vector2.new(0, 0.5)
+            lbl.Position = UDim2.new(0, 8, 0.5, 0)
+            lbl.Size = UDim2.fromOffset(0, 16)
+            lbl.AutomaticSize = Enum.AutomaticSize.X
+            lbl.ZIndex = 4
+            lbl.Parent = row
+            reg(lbl, "TextColor3", "Accent")
+            reg(lbl, "BackgroundColor3", "BgPanel")
+        end
+
+        return E
+    end
+
+    -- Build the built-in settings tab last
+    buildSettingsTab()
+
+    return tabHandler
+end
+
+return Library
