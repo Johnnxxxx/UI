@@ -488,12 +488,12 @@ function Library:Create(config)
         if activeTab == tabData then return end
         if activeTab then
             tween(activeTab.btn, {BackgroundColor3 = Color3.fromRGB(0,0,0), BackgroundTransparency = 1, TextColor3 = Theme.TextSecondary}, 0.15)
-            activeTab.btn:FindFirstChild("Indicator") and tween(activeTab.btn.Indicator, {BackgroundTransparency = 1}, 0.15)
+            if activeTab.btn:FindFirstChild("Indicator") then tween(activeTab.btn.Indicator, {BackgroundTransparency = 1}, 0.15) end
             tween(activeTab.page, {Position = UDim2.new(1, 0, 0, 0)}, 0.18, Enum.EasingStyle.Quart)
         end
         activeTab = tabData
         tween(tabData.btn, {BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.8, TextColor3 = Theme.TextPrimary}, 0.15)
-        tabData.btn:FindFirstChild("Indicator") and tween(tabData.btn.Indicator, {BackgroundTransparency = 0}, 0.15)
+        if tabData.btn:FindFirstChild("Indicator") then tween(tabData.btn.Indicator, {BackgroundTransparency = 0}, 0.15) end
         tabData.page.Position = UDim2.new(-1, 0, 0, 0)
         tween(tabData.page, {Position = UDim2.new(0, 0, 0, 0)}, 0.22, Enum.EasingStyle.Quart)
     end
